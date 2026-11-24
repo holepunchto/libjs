@@ -36,15 +36,9 @@ if(TARGET js_headers)
   return()
 endif()
 
-add_gn_target(c++ prebuilds:c++)
+add_gn_package(c++ INSTALL)
 
-add_gn_target(v8 prebuilds:v8)
-
-target_link_libraries(
-  v8
-  INTERFACE
-    c++
-)
+add_gn_package(v8 INSTALL)
 
 add_library_targets(
   js
@@ -57,12 +51,13 @@ add_library_targets(
   LINK
     utf::<TYPE>
     PRIVATE
-      v8
+      v8::static
     STATIC
       uv_a
     SHARED
       uv
-  EXPORT OFF
+  DEPENDENCIES
+    libuv 1.53.0
 )
 
 harden(js)
@@ -76,35 +71,7 @@ target_compile_features(
 target_include_directories(
   js_headers
   INTERFACE
-    $<TARGET_PROPERTY:c++,INTERFACE_INCLUDE_DIRECTORIES>
     $<TARGET_PROPERTY:uv,INTERFACE_INCLUDE_DIRECTORIES>
 )
-
-target_compile_definitions(
-  js_headers
-  INTERFACE
-    $<TARGET_PROPERTY:c++,INTERFACE_COMPILE_DEFINITIONS>
-)
-
-target_compile_options(
-  js_headers
-  INTERFACE
-    $<$<COMPILE_LANGUAGE:CXX>:-fno-rtti>
-    $<$<COMPILE_LANGUAGE:CXX>:-nostdinc++>
-)
-
-if(WIN32)
-  target_compile_options(
-    js_headers
-    INTERFACE
-      /MT$<$<CONFIG:Debug>:d>
-  )
-
-  target_link_options(
-    js_headers
-    INTERFACE
-      /DEFAULTLIB:libcpmt$<$<CONFIG:Debug>:d>
-  )
-endif()
 
 add_test_subdirectory(test)
