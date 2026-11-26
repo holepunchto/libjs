@@ -65,6 +65,8 @@ add_library_targets(
       uv_a
     SHARED
       uv
+  EXPORTS_FROM
+    src/exports.json
   DEPENDENCIES
     libuv 1.53.0
 )
