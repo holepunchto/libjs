@@ -123,7 +123,7 @@ js_from_local(Local<Value> local) {
 
 namespace {
 
-static const ExternalPointerTypeTag js_external_type_tag = 1;
+static const ExternalPointerTypeTag js_external_type_tag = kFastAPIPointerTag;
 
 static const EmbedderDataTypeTag js_delegate_type_tag = 1;
 
@@ -176,7 +176,7 @@ struct js_segment_array_s {
     clear();
 
     for (uint32_t segment = 0; segment < segments_used; segment++) {
-      ::operator delete(segments[segment], segment_bytes(segment));
+      ::operator delete(segments[segment]);
     }
   }
 
@@ -308,7 +308,7 @@ struct js_segment_array_s {
     while (segments_used > used) {
       auto segment = --segments_used;
 
-      ::operator delete(segments[segment], segment_bytes(segment));
+      ::operator delete(segments[segment]);
 
       segments[segment] = nullptr;
     }
@@ -3242,7 +3242,7 @@ struct js_callback_s {
   on_call(const FunctionCallbackInfo<Value> &info) {
     auto env = js_env_t::from(info.GetIsolate());
 
-    auto callback = env->bindings.functions.entries[size_t(info.Data().As<Integer>()->Value())];
+    auto callback = env->bindings.functions.entries[size_t(info.DataV2().As<Integer>()->Value())];
 
     auto result = env->call_into_native<js_value_t *>(
       [&] {
@@ -10324,7 +10324,7 @@ js_get_callback_info(js_env_t *env, const js_callback_info_t *info, size_t *argc
   if (receiver) *receiver = js_from_local(args->This());
 
   if (data) {
-    *data = env->bindings.functions.entries[size_t(args->Data().As<Integer>()->Value())]->data;
+    *data = env->bindings.functions.entries[size_t(args->DataV2().As<Integer>()->Value())]->data;
   }
 
   return 0;
@@ -10341,7 +10341,7 @@ js_get_typed_callback_info(const js_typed_callback_info_t *info, js_env_t **env,
   if (env) *env = callback_env;
 
   if (data) {
-    *data = callback_env->bindings.functions.entries[size_t(args->data.As<Integer>()->Value())]->data;
+    *data = callback_env->bindings.functions.entries[size_t(args->DataV2().As<Integer>()->Value())]->data;
   }
 
   return 0;

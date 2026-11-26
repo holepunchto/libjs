@@ -36,9 +36,18 @@ if(TARGET js_headers)
   return()
 endif()
 
-add_gn_package(c++ INSTALL)
+if(GN_DIR AND GN_OUT_DIR)
+  add_gn_package(c++ INSTALL)
 
-add_gn_package(v8 INSTALL)
+  add_gn_package(v8 INSTALL)
+else()
+  fetch_prebuilds(
+    "github:holepunchto/chromium-prebuilds@159.0.8154.28"
+    CHECKSUMS cmake/prebuilds.sha256
+    PACKAGES c++ v8
+    INSTALL
+  )
+endif()
 
 add_library_targets(
   js
