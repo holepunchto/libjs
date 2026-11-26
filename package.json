@@ -15,7 +15,7 @@
     "cmake-fetch": "^1.6.0",
     "cmake-gn": "^1.1.0",
     "cmake-harden": "^1.0.2",
-    "cmake-prelude": "^0.1.14",
+    "cmake-prelude": "^0.1.16",
     "cmake-test": "^0.1.6"
   }
 }
