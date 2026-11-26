@@ -34,9 +34,10 @@ main() {
   e = js_prepare_script(env, "test.js", -1, 0, source, &script);
   assert(e == 0);
 
-  void *data;
+  const void *data;
   size_t len;
-  e = js_create_script_code_cache(env, script, &data, &len);
+  js_code_cache_t *cache;
+  e = js_create_script_code_cache(env, script, &data, &len, &cache);
   assert(e == 0);
 
   assert(data != NULL);
@@ -69,7 +70,8 @@ main() {
   e = js_delete_script(env, cached);
   assert(e == 0);
 
-  free(data);
+  e = js_release_code_cache(cache);
+  assert(e == 0);
 
   e = js_close_handle_scope(env, scope);
   assert(e == 0);

@@ -95,9 +95,10 @@ main() {
   e = js_on_script_dynamic_import(env, script, on_first_import, NULL);
   assert(e == 0);
 
-  void *data;
+  const void *data;
   size_t len;
-  e = js_create_script_code_cache(env, script, &data, &len);
+  js_code_cache_t *cache;
+  e = js_create_script_code_cache(env, script, &data, &len, &cache);
   assert(e == 0);
 
   js_value_t *result;
@@ -133,7 +134,8 @@ main() {
   e = js_delete_script(env, cached);
   assert(e == 0);
 
-  free(data);
+  e = js_release_code_cache(cache);
+  assert(e == 0);
 
   e = js_delete_module(env, synthetic);
   assert(e == 0);

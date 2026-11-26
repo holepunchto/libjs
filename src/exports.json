@@ -254,6 +254,8 @@
   "js_reference_unref",
   "js_reject_deferred",
   "js_release_arraybuffer_backing_store",
+  "js_release_code_cache",
+  "js_release_snapshot",
   "js_release_string_view",
   "js_release_threadsafe_function",
   "js_remove_teardown_callback",

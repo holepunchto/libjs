@@ -50,9 +50,10 @@ main() {
   // A synthetic module has no source and so cannot be serialized to a code
   // cache. The attempt fails and leaves a pending exception.
 
-  void *data;
+  const void *data;
   size_t len;
-  e = js_create_module_code_cache(env, synthetic, &data, &len);
+  js_code_cache_t *cache;
+  e = js_create_module_code_cache(env, synthetic, &data, &len, &cache);
   assert(e == js_pending_exception);
 
   bool has_exception;

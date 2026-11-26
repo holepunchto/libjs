@@ -110,7 +110,7 @@ snapshot__read(uv_loop_t *loop, const char *path, size_t *len) {
 }
 
 static inline void
-snapshot__write(uv_loop_t *loop, const char *path, void *data, size_t len) {
+snapshot__write(uv_loop_t *loop, const char *path, const void *data, size_t len) {
   int e;
 
   uv_fs_t req;
@@ -176,9 +176,10 @@ snapshot__produce(const snapshot_test_t *test, uv_loop_t *loop, js_platform_t *p
   e = js_close_handle_scope(env, scope);
   assert(e == 0);
 
-  void *data;
+  const void *data;
   size_t len;
-  e = js_take_snapshot(env, &data, &len);
+  js_snapshot_t *snapshot;
+  e = js_take_snapshot(env, &data, &len, &snapshot);
   assert(e == 0);
 
   // Write the blob to a file the child process boots from.
@@ -188,7 +189,8 @@ snapshot__produce(const snapshot_test_t *test, uv_loop_t *loop, js_platform_t *p
 
   snapshot__write(loop, path, data, len);
 
-  free(data);
+  e = js_release_snapshot(snapshot);
+  assert(e == 0);
 
   // Re-spawn this executable in consume mode, pointed at the blob.
 

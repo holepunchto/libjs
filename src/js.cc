@@ -3670,6 +3670,31 @@ struct js_string_view_s {
   operator=(const js_string_view_s &) = delete;
 };
 
+// Snapshots and code caches outlive the environment that created them, so they
+// are allocated on their own rather than from it.
+struct js_snapshot_s {
+  StartupData blob;
+
+  js_snapshot_s(StartupData blob)
+      : blob(blob) {}
+
+  js_snapshot_s(const js_snapshot_s &) = delete;
+
+  js_snapshot_s &
+  operator=(const js_snapshot_s &) = delete;
+
+  ~js_snapshot_s() {
+    delete[] blob.data;
+  }
+};
+
+struct js_code_cache_s {
+  std::unique_ptr<ScriptCompiler::CachedData> cached;
+
+  js_code_cache_s(ScriptCompiler::CachedData *cached)
+      : cached(cached) {}
+};
+
 // A backing store is how memory is shared between environments, so it is taken
 // in one and released in another, possibly on another thread and after the
 // first is gone. It is therefore allocated on its own rather than from either.
@@ -5285,7 +5310,7 @@ js_create_snapshot(uv_loop_t *loop, js_platform_t *platform, const js_snapshot_o
 }
 
 extern "C" int
-js_take_snapshot(js_env_t *env, void **data, size_t *len) {
+js_take_snapshot(js_env_t *env, const void **data, size_t *len, js_snapshot_t **result) {
   auto creator = env->snapshot.creator;
 
   auto isolate = env->isolate;
@@ -5485,18 +5510,23 @@ js_take_snapshot(js_env_t *env, void **data, size_t *len) {
   });
 
   // Must run outside any handle scope.
-  auto blob = creator->CreateBlob(env->snapshot.function_code_handling);
-
-  *data = malloc(size_t(blob.raw_size));
-  memcpy(*data, blob.data, size_t(blob.raw_size));
-  *len = size_t(blob.raw_size);
-
-  // `CreateBlob()` hands back a buffer allocated with `new[]`.
-  delete[] blob.data;
+  auto snapshot = new js_snapshot_t(creator->CreateBlob(env->snapshot.function_code_handling));
 
   // Consume the environment. The destructor deletes the creator, which disposes
   // the isolate.
   env->close_maybe();
+
+  *data = snapshot->blob.data;
+  *len = size_t(snapshot->blob.raw_size);
+
+  *result = snapshot;
+
+  return 0;
+}
+
+extern "C" int
+js_release_snapshot(js_snapshot_t *snapshot) {
+  delete snapshot;
 
   return 0;
 }
@@ -5875,8 +5905,20 @@ js_prepare_script_with_code_cache(js_env_t *env, const char *file, size_t len, i
   return 0;
 }
 
+static int
+js__create_code_cache(ScriptCompiler::CachedData *cached, const void **data, size_t *len, js_code_cache_t **result) {
+  auto cache = new js_code_cache_t(cached);
+
+  *data = cached->data;
+  *len = size_t(cached->length);
+
+  *result = cache;
+
+  return 0;
+}
+
 extern "C" int
-js_create_script_code_cache(js_env_t *env, js_script_t *script, void **data, size_t *len) {
+js_create_script_code_cache(js_env_t *env, js_script_t *script, const void **data, size_t *len, js_code_cache_t **result) {
   if (env->is_exception_pending()) return js__error(env);
 
   int err;
@@ -5897,16 +5939,12 @@ js_create_script_code_cache(js_env_t *env, js_script_t *script, void **data, siz
     return js__error(env);
   }
 
-  auto length = static_cast<size_t>(cached->length);
+  return js__create_code_cache(cached, data, len, result);
+}
 
-  auto buffer = malloc(length);
-
-  memcpy(buffer, cached->data, length);
-
-  *data = buffer;
-  *len = length;
-
-  delete cached;
+extern "C" int
+js_release_code_cache(js_code_cache_t *cache) {
+  delete cache;
 
   return 0;
 }
@@ -6101,7 +6139,7 @@ js_create_module_with_code_cache(js_env_t *env, const char *name, size_t len, in
 }
 
 extern "C" int
-js_create_module_code_cache(js_env_t *env, js_module_t *module, void **data, size_t *len) {
+js_create_module_code_cache(js_env_t *env, js_module_t *module, const void **data, size_t *len, js_code_cache_t **result) {
   if (env->is_exception_pending()) return js__error(env);
 
   int err;
@@ -6143,18 +6181,7 @@ js_create_module_code_cache(js_env_t *env, js_module_t *module, void **data, siz
     return js__error(env);
   }
 
-  auto length = static_cast<size_t>(cached->length);
-
-  auto buffer = malloc(length);
-
-  memcpy(buffer, cached->data, length);
-
-  *data = buffer;
-  *len = length;
-
-  delete cached;
-
-  return 0;
+  return js__create_code_cache(cached, data, len, result);
 }
 
 extern "C" int
@@ -7467,7 +7494,7 @@ js_compile_function_with_code_cache(js_env_t *env, const char *name, size_t name
 }
 
 extern "C" int
-js_create_function_code_cache(js_env_t *env, js_value_t *function, void **data, size_t *len) {
+js_create_function_code_cache(js_env_t *env, js_value_t *function, const void **data, size_t *len, js_code_cache_t **result) {
   if (env->is_exception_pending()) return js__error(env);
 
   int err;
@@ -7488,18 +7515,7 @@ js_create_function_code_cache(js_env_t *env, js_value_t *function, void **data, 
     return js__error(env);
   }
 
-  auto length = static_cast<size_t>(cached->length);
-
-  auto buffer = malloc(length);
-
-  memcpy(buffer, cached->data, length);
-
-  *data = buffer;
-  *len = length;
-
-  delete cached;
-
-  return 0;
+  return js__create_code_cache(cached, data, len, result);
 }
 
 extern "C" int

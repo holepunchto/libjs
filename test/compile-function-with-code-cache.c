@@ -39,9 +39,10 @@ main() {
   e = js_compile_function(env, NULL, 0, "test.js", -1, args, 1, 0, source, &fn);
   assert(e == 0);
 
-  void *data;
+  const void *data;
   size_t len;
-  e = js_create_function_code_cache(env, fn, &data, &len);
+  js_code_cache_t *cache;
+  e = js_create_function_code_cache(env, fn, &data, &len, &cache);
   assert(e == 0);
 
   assert(data != NULL);
@@ -89,7 +90,8 @@ main() {
 
   assert(is_symbol);
 
-  free(data);
+  e = js_release_code_cache(cache);
+  assert(e == 0);
 
   e = js_close_handle_scope(env, scope);
   assert(e == 0);

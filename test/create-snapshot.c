@@ -45,9 +45,10 @@ main() {
   e = js_close_handle_scope(env, scope);
   assert(e == 0);
 
-  void *data;
+  const void *data;
   size_t len;
-  e = js_take_snapshot(env, &data, &len);
+  js_snapshot_t *snapshot;
+  e = js_take_snapshot(env, &data, &len, &snapshot);
   assert(e == 0);
 
   // `env` is consumed by `js_take_snapshot()` and must not be destroyed.
@@ -55,7 +56,8 @@ main() {
   assert(data != NULL);
   assert(len > 0);
 
-  free(data);
+  e = js_release_snapshot(snapshot);
+  assert(e == 0);
 
   e = js_destroy_platform(platform);
   assert(e == 0);

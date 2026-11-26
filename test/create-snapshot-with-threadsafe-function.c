@@ -33,12 +33,14 @@ main() {
   e = js_create_threadsafe_function(env, NULL, 0, 1, on_finalize, NULL, NULL, on_call, &threadsafe_function);
   assert(e == 0);
 
-  void *data;
+  const void *data;
   size_t len;
-  e = js_take_snapshot(env, &data, &len);
+  js_snapshot_t *snapshot;
+  e = js_take_snapshot(env, &data, &len, &snapshot);
   assert(e == 0);
 
-  free(data);
+  e = js_release_snapshot(snapshot);
+  assert(e == 0);
 
   e = js_destroy_platform(platform);
   assert(e == 0);

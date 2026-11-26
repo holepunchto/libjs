@@ -83,6 +83,8 @@ typedef struct js_platform_limits_s js_platform_limits_t;
 typedef struct js_env_s js_env_t;
 typedef struct js_env_options_s js_env_options_t;
 typedef struct js_snapshot_options_s js_snapshot_options_t;
+typedef struct js_snapshot_s js_snapshot_t;
+typedef struct js_code_cache_s js_code_cache_t;
 typedef struct js_handle_scope_s js_handle_scope_t;
 typedef struct js_escapable_handle_scope_s js_escapable_handle_scope_t;
 typedef struct js_continuation_scope_s js_continuation_scope_t;
@@ -1222,8 +1224,8 @@ js_create_snapshot(uv_loop_t *loop, js_platform_t *platform, const js_snapshot_o
 /**
  * Serialize a warmed-up snapshot environment into a blob and tear it down. The
  * environment is consumed and must not be passed to `js_destroy_env()`. On
- * success `*data` is a newly allocated buffer owned by the caller and freed with
- * `free()`.
+ * success, `*data` points to the `*len` bytes of the blob, which stay valid
+ * until the snapshot is released with `js_release_snapshot()`.
  *
  * Only the default context of the environment is serialized. Contexts created
  * with `js_create_context()` must be destroyed before the snapshot is taken,
@@ -1231,7 +1233,13 @@ js_create_snapshot(uv_loop_t *loop, js_platform_t *platform, const js_snapshot_o
  * reachable from the default context.
  */
 JS_EXPORT int
-js_take_snapshot(js_env_t *env, void **data, size_t *len);
+js_take_snapshot(js_env_t *env, const void **data, size_t *len, js_snapshot_t **result);
+
+/**
+ * Release a snapshot taken with `js_take_snapshot()`, invalidating its `data`.
+ */
+JS_EXPORT int
+js_release_snapshot(js_snapshot_t *snapshot);
 
 /**
  * Add a callback for uncaught exceptions. By default, uncaught exceptions are
@@ -1431,16 +1439,25 @@ js_prepare_script_with_code_cache(js_env_t *env, const char *file, size_t len, i
 
 /**
  * Extract the compiled bytecode of a script prepared with `js_prepare_script()`
- * as a code cache. On success, `*data` is a newly allocated buffer of `*len`
- * bytes owned by the caller, to be released with `free()`. The bytes may be
- * persisted (e.g. to disk) and later handed back to
+ * as a code cache. On success, `*data` points to the `*len` bytes of the cache,
+ * which stay valid until the cache is released with `js_release_code_cache()`.
+ * The bytes may be persisted (e.g. to disk) and later handed back to
  * `js_prepare_script_with_code_cache()` to skip recompilation.
  *
  * The code cache stores compiled bytecode only; the script's identifier is not
  * part of the cache and is re-minted on the consume side.
  */
 JS_EXPORT int
-js_create_script_code_cache(js_env_t *env, js_script_t *script, void **data, size_t *len);
+js_create_script_code_cache(js_env_t *env, js_script_t *script, const void **data, size_t *len, js_code_cache_t **result);
+
+/**
+ * Release a code cache created with `js_create_script_code_cache()`,
+ * `js_create_module_code_cache()`, or `js_create_function_code_cache()`,
+ * invalidating its `data`. The cache may be released after the environment
+ * that created it has been destroyed.
+ */
+JS_EXPORT int
+js_release_code_cache(js_code_cache_t *cache);
 
 /**
  * Run a script previously compiled with `js_prepare_script()`. The script may
@@ -1535,16 +1552,16 @@ js_create_module_with_code_cache(js_env_t *env, const char *name, size_t len, in
 
 /**
  * Extract the compiled bytecode of a source-text module created with
- * `js_create_module()` as a code cache. On success, `*data` is a newly
- * allocated buffer of `*len` bytes owned by the caller, to be released with
- * `free()`.
+ * `js_create_module()` as a code cache. On success, `*data` points to the
+ * `*len` bytes of the cache, which stay valid until the cache is released with
+ * `js_release_code_cache()`.
  *
  * The module must be unevaluated: produce the cache after `js_create_module()`
  * (or after `js_instantiate_module()`) but before `js_run_module()`. Synthetic
  * modules have no source and are not supported.
  */
 JS_EXPORT int
-js_create_module_code_cache(js_env_t *env, js_module_t *module, void **data, size_t *len);
+js_create_module_code_cache(js_env_t *env, js_module_t *module, const void **data, size_t *len, js_code_cache_t **result);
 
 /**
  * Create a module whose exports are provided by native code rather than by
@@ -2109,10 +2126,10 @@ js_compile_function_with_code_cache(js_env_t *env, const char *name, size_t name
 
 /**
  * Extract the compiled bytecode of a function compiled with
- * `js_compile_function()` as a code cache. On success, `*data` is a newly
- * allocated buffer of `*len` bytes owned by the caller, to be released with
- * `free()`. The bytes may be persisted and later handed back to
- * `js_compile_function_with_code_cache()` to skip recompilation.
+ * `js_compile_function()` as a code cache. On success, `*data` points to the
+ * `*len` bytes of the cache, which stay valid until the cache is released with
+ * `js_release_code_cache()`. The bytes may be persisted and later handed back
+ * to `js_compile_function_with_code_cache()` to skip recompilation.
  *
  * Only a function returned by `js_compile_function()` carries the serializable
  * compiled form; passing any other function is an error. The code cache stores
@@ -2120,7 +2137,7 @@ js_compile_function_with_code_cache(js_env_t *env, const char *name, size_t name
  * and is re-minted on the consume side.
  */
 JS_EXPORT int
-js_create_function_code_cache(js_env_t *env, js_value_t *function, void **data, size_t *len);
+js_create_function_code_cache(js_env_t *env, js_value_t *function, const void **data, size_t *len, js_code_cache_t **result);
 
 /**
  * @deprecated Use `js_compile_function()`, of which this is an alias.
