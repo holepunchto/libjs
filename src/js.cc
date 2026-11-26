@@ -97,20 +97,9 @@ js_to_local(js_value_t *value) {
   return *reinterpret_cast<Local<Value> *>(&value);
 }
 
-static inline Local<Value>
-js_to_local(const js_value_t *value) {
-  return *reinterpret_cast<Local<Value> *>(&value);
-}
-
 template <typename T>
 static inline Local<T>
 js_to_local(js_value_t *value) {
-  return js_to_local(value).As<T>();
-}
-
-template <typename T>
-static inline Local<T>
-js_to_local(const js_value_t *value) {
   return js_to_local(value).As<T>();
 }
 
@@ -10395,7 +10384,7 @@ namespace {
 static inline void
 js_get_arraybufferview_info(js_env_t *env, Local<ArrayBufferView> view, void **data, js_value_t **arraybuffer, size_t *offset) {
   if (arraybuffer) {
-    auto buffer = view->Buffer();
+    auto buffer = view->GetBuffer();
 
     if (data) *data = static_cast<uint8_t *>(buffer->Data()) + view->ByteOffset();
 
@@ -10408,7 +10397,7 @@ js_get_arraybufferview_info(js_env_t *env, Local<ArrayBufferView> view, void **d
     } else {
       auto scope = HandleScope(env->isolate);
 
-      auto buffer = view->Buffer();
+      auto buffer = view->GetBuffer();
 
       *data = static_cast<uint8_t *>(buffer->Data()) + view->ByteOffset();
     }
