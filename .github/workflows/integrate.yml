@@ -32,7 +32,7 @@ jobs:
           - os: ubuntu-22.04
             platform: android
             arch: arm
-          - os: macos-15
+          - os: macos-15-intel
             platform: darwin
             arch: x64
           - os: macos-15
