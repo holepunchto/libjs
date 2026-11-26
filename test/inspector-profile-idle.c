@@ -7,8 +7,9 @@
 #include <js.h>
 
 // Profiles an environment while its loop waits on a timer, with a second
-// environment on the same loop. The wait must show up as idle time. Sampling
-// lags under load, so only a quarter of the wait must be sampled.
+// environment on the same loop. The wait must show up as idle time. Samples
+// are taken less often than requested under load, so the idle time is summed
+// from the time each sample covers rather than counted from the samples.
 
 static js_env_t *a;
 static js_inspector_t *inspector;
@@ -97,9 +98,11 @@ main() {
   assert(e == 0);
 
   js_value_t *script;
-  e = js_create_string_utf8(a, (utf8_t *) "const { nodes, startTime, endTime } = JSON.parse(response).result.profile\n"
+  e = js_create_string_utf8(a, (utf8_t *) "const { nodes, samples, timeDeltas } = JSON.parse(response).result.profile\n"
                                           "const idle = nodes.find((node) => node.callFrame.functionName === '(idle)')\n"
-                                          "idle ? Math.floor(idle.hitCount * 1000 / (endTime - startTime) * 100) : 0",
+                                          "let total = 0, idleTime = 0\n"
+                                          "samples.forEach((id, i) => { total += timeDeltas[i]; if (idle && id === idle.id) idleTime += timeDeltas[i] })\n"
+                                          "total ? Math.floor(idleTime / total * 100) : 0",
                             -1,
                             &script);
   assert(e == 0);
@@ -112,7 +115,7 @@ main() {
   e = js_get_value_uint32(a, result, &idle);
   assert(e == 0);
 
-  assert(idle >= 25);
+  assert(idle >= 50);
 
   free(profile);
 
