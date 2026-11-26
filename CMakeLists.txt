@@ -12,7 +12,7 @@ fetch_package("github:libuv/libuv@1.53.0")
 
 fetch_package("github:holepunchto/libutf")
 
-if(TARGET js_headers)
+if(TARGET js)
   target_sources(
     js_headers
     INTERFACE
@@ -32,6 +32,8 @@ if(TARGET js_headers)
     INTERFACE
       utf::headers
   )
+
+  add_library_exports(js EXPORTS_FROM src/exports.json)
 
   return()
 endif()
