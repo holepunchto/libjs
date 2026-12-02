@@ -2068,6 +2068,9 @@ struct js_env_s {
     js_unhandled_rejection_cb unhandled_rejection;
     void *unhandled_rejection_data;
 
+    js_stack_emptied_cb stack_emptied;
+    void *stack_emptied_data;
+
     js_dynamic_import_cb dynamic_import;
     void *dynamic_import_data;
   } callbacks;
@@ -2354,6 +2357,15 @@ struct js_env_s {
     }
 
     depth--;
+
+    if (depth == 0) stack_emptied();
+  }
+
+  void
+  stack_emptied() {
+    if (callbacks.stack_emptied == nullptr || isolate->IsExecutionTerminating()) return;
+
+    callbacks.stack_emptied(this, callbacks.stack_emptied_data);
   }
 
   void
@@ -2512,6 +2524,8 @@ struct js_env_s {
         return T();
       }
     }
+
+    if (depth == 0) stack_emptied();
 
     return std::move(result);
   }
@@ -4211,6 +4225,8 @@ struct js_inspector_s {
     session->dispatchProtocolMessage(StringView(utf16.data(), utf16_len));
 
     env->depth--;
+
+    if (env->depth == 0) env->stack_emptied();
   }
 };
 
@@ -5543,6 +5559,14 @@ extern "C" int
 js_on_unhandled_rejection(js_env_t *env, js_unhandled_rejection_cb cb, void *data) {
   env->callbacks.unhandled_rejection = cb;
   env->callbacks.unhandled_rejection_data = data;
+
+  return 0;
+}
+
+extern "C" int
+js_on_stack_emptied(js_env_t *env, js_stack_emptied_cb cb, void *data) {
+  env->callbacks.stack_emptied = cb;
+  env->callbacks.stack_emptied_data = data;
 
   return 0;
 }

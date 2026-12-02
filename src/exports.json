@@ -239,6 +239,7 @@
   "js_on_inspector_response",
   "js_on_module_dynamic_import",
   "js_on_script_dynamic_import",
+  "js_on_stack_emptied",
   "js_on_uncaught_exception",
   "js_on_unhandled_rejection",
   "js_open_continuation_scope",
