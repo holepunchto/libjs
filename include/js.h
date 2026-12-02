@@ -474,6 +474,13 @@ typedef void (*js_uncaught_exception_cb)(js_env_t *, js_value_t *error, void *da
 typedef void (*js_unhandled_rejection_cb)(js_env_t *, js_value_t *reason, js_value_t *promise, void *data);
 
 /**
+ * Called when the JavaScript execution stack is emptied after running
+ * JavaScript, once any exception that reached the bottom of it has been
+ * handled.
+ */
+typedef void (*js_stack_emptied_cb)(js_env_t *, void *data);
+
+/**
  * Called when a dynamic `import()` is evaluated, and is passed the specifier
  * of the import, its import attributes as an object, the referrer that
  * initiated it, and the identifier of the compilation unit the referrer
@@ -1260,6 +1267,18 @@ js_on_uncaught_exception(js_env_t *env, js_uncaught_exception_cb cb, void *data)
  */
 JS_EXPORT int
 js_on_unhandled_rejection(js_env_t *env, js_unhandled_rejection_cb cb, void *data);
+
+/**
+ * Add a callback for when the JavaScript execution stack is emptied, such as
+ * when a call into JavaScript from native code returns or a microtask
+ * checkpoint performed outside of one completes. JavaScript run in between may
+ * have scheduled work, such as timers, that an embedder must now account for.
+ *
+ * The callback may be called more than once for a single call into
+ * JavaScript, and must not itself call into JavaScript.
+ */
+JS_EXPORT int
+js_on_stack_emptied(js_env_t *env, js_stack_emptied_cb cb, void *data);
 
 /**
  * Add a callback for dynamic `import()` statements with deferred resolution.
