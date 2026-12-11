@@ -130,6 +130,7 @@ add_test_executables(
   create-reference-symbol.c
   create-reference-undefined.c
   create-sharedarraybuffer.c
+  create-sharedarraybuffer-too-large.c
   create-sharedarraybuffer-with-backing-store.c
   create-sharedarraybuffer-with-backing-store-across-envs.c
   create-snapshot.c

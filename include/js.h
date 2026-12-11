@@ -44,6 +44,9 @@ typedef struct uv_loop_s uv_loop_t;
  * is empty. A function taking no environment has nowhere to report an
  * exception, as it may be called without one, and so reports a failure as one
  * of the other codes instead, as documented for that function.
+ *
+ * Whether running out of memory is reported as a failure or ends the process
+ * is up to the engine.
  */
 
 /**
@@ -1073,6 +1076,8 @@ struct js_garbage_collection_tracking_options_s {
  * process.
  *
  * The platform must eventually be destroyed with `js_destroy_platform()`.
+ * Fails with `js_out_of_memory` if the memory for the platform could not be
+ * allocated.
  */
 JS_EXPORT int
 js_create_platform(uv_loop_t *loop, const js_platform_options_t *options, js_platform_t **result);
@@ -2443,6 +2448,9 @@ js_get_arraybuffer_backing_store(js_env_t *env, js_value_t *arraybuffer, js_arra
  * `NULL` it is set to a pointer to the contents of the buffer, which remains
  * valid until the buffer, and every other buffer sharing its backing store,
  * has been collected.
+ *
+ * Throws if the length exceeds `js_platform_limits_t::arraybuffer_length` or
+ * the memory could not be allocated.
  */
 JS_EXPORT int
 js_create_sharedarraybuffer(js_env_t *env, size_t len, void **data, js_value_t **result);
@@ -2465,6 +2473,9 @@ js_create_sharedarraybuffer_with_backing_store(js_env_t *env, js_arraybuffer_bac
  * 0-initializing it but leaves the contents of the buffer unspecified until
  * they have been written. If `data` is not `NULL` it is set to a pointer to
  * the contents of the buffer.
+ *
+ * Throws if the length exceeds `js_platform_limits_t::arraybuffer_length` or
+ * the memory could not be allocated.
  */
 JS_EXPORT int
 js_create_unsafe_sharedarraybuffer(js_env_t *env, size_t len, void **data, js_value_t **result);
@@ -3668,7 +3679,8 @@ js_get_threadsafe_function_context(js_threadsafe_function_t *function, void **re
  * Fails with `js_closing` if the handle has been released, including while a
  * blocking call is waiting for room, in which case the call also lets go of the
  * handle on behalf of the calling thread. Fails with `js_invalid_state` if no
- * thread holds the handle.
+ * thread holds the handle. Fails with `js_out_of_memory` if the memory to queue
+ * the call could not be allocated.
  *
  * This function can be called even if there is a pending JavaScript exception.
  */
