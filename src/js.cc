@@ -8180,7 +8180,18 @@ js_create_sharedarraybuffer(js_env_t *env, size_t len, void **data, js_value_t *
 
   js_env_scope_t env_scope(env);
 
-  auto sharedarraybuffer = SharedArrayBuffer::New(env->isolate, len);
+  int err;
+
+  auto local = SharedArrayBuffer::MaybeNew(env->isolate, len);
+
+  if (local.IsEmpty()) {
+    err = js_throw_range_error(env, NULL, "Array buffer allocation failed");
+    assert(err == 0);
+
+    return js__error(env);
+  }
+
+  auto sharedarraybuffer = local.ToLocalChecked();
 
   if (data) *data = sharedarraybuffer->Data();
 
@@ -8212,7 +8223,18 @@ js_create_unsafe_sharedarraybuffer(js_env_t *env, size_t len, void **data, js_va
 
   js_env_scope_t env_scope(env);
 
-  auto sharedarraybuffer = SharedArrayBuffer::New(env->isolate, len, BackingStoreInitializationMode::kUninitialized);
+  int err;
+
+  auto local = SharedArrayBuffer::MaybeNew(env->isolate, len, BackingStoreInitializationMode::kUninitialized);
+
+  if (local.IsEmpty()) {
+    err = js_throw_range_error(env, NULL, "Array buffer allocation failed");
+    assert(err == 0);
+
+    return js__error(env);
+  }
+
+  auto sharedarraybuffer = local.ToLocalChecked();
 
   if (data) *data = sharedarraybuffer->Data();
 
