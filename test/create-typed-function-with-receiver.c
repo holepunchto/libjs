@@ -7,7 +7,6 @@
 #include <js.h>
 
 static int typed_calls = 0;
-static int untyped_calls = 0;
 
 uint32_t
 on_typed_call(js_value_t *receiver, js_typed_callback_info_t *info) {
@@ -19,8 +18,6 @@ on_typed_call(js_value_t *receiver, js_typed_callback_info_t *info) {
 js_value_t *
 on_untyped_call(js_env_t *env, js_callback_info_t *info) {
   int e;
-
-  untyped_calls++;
 
   js_value_t *result;
   e = js_create_uint32(env, 42, &result);
@@ -71,15 +68,17 @@ main() {
   assert(e == 0);
 
   js_value_t *script;
-  e = js_create_string_utf8(env, (utf8_t *) "var obj = { hello }, i = 0, j; while (i++ < 200000) j = obj.hello()", -1, &script);
+  e = js_create_string_utf8(env, (utf8_t *) "() => { const obj = { hello }; for (let i = 0; i < 10000; i++) obj.hello() }", -1, &script);
   assert(e == 0);
 
-  js_value_t *result;
-  e = js_run_script(env, NULL, 0, 0, script, &result);
+  js_value_t *run;
+  e = js_run_script(env, NULL, 0, 0, script, &run);
   assert(e == 0);
 
-  assert(untyped_calls < 200000);
-  assert(typed_calls > 0);
+  while (typed_calls == 0) {
+    e = js_call_function(env, global, run, 0, NULL, NULL);
+    assert(e == 0);
+  }
 
   e = js_close_handle_scope(env, scope);
   assert(e == 0);

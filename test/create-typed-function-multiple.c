@@ -74,15 +74,18 @@ main() {
 
   // Enough calls for the engine to optimize and take the typed path, which is
   // what makes it read the signatures from a compiler thread.
-  js_value_t *source;
-  e = js_create_string_utf8(env, (utf8_t *) "var i = 0, j; while (i++ < 200000) j = hello0()", -1, &source);
+  js_value_t *script;
+  e = js_create_string_utf8(env, (utf8_t *) "() => { for (let i = 0; i < 10000; i++) hello0() }", -1, &script);
   assert(e == 0);
 
-  js_value_t *result;
-  e = js_run_script(env, NULL, 0, 0, source, &result);
+  js_value_t *run;
+  e = js_run_script(env, NULL, 0, 0, script, &run);
   assert(e == 0);
 
-  assert(typed_calls > 0);
+  while (typed_calls == 0) {
+    e = js_call_function(env, global, run, 0, NULL, NULL);
+    assert(e == 0);
+  }
 
   e = js_close_handle_scope(env, scope);
   assert(e == 0);

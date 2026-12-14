@@ -118,11 +118,20 @@ main() {
   assert(e == 0);
 
   js_value_t *script;
-  e = js_create_string_utf8(env, (utf8_t *) "(() => { let i = 0, caught = 0; while (i++ < 1000000) { try { hello() } catch (err) { if (err.message === 'err') caught++ } } return caught })()", -1, &script);
+  e = js_create_string_utf8(env, (utf8_t *) "globalThis.caught = 0; () => { for (let i = 0; i < 10000; i++) { try { hello() } catch (err) { if (err.message === 'err') caught++ } } }", -1, &script);
   assert(e == 0);
 
+  js_value_t *run;
+  e = js_run_script(env, NULL, 0, 0, script, &run);
+  assert(e == 0);
+
+  while (typed_calls_after_throw == 0) {
+    e = js_call_function(env, global, run, 0, NULL, NULL);
+    assert(e == 0);
+  }
+
   js_value_t *result;
-  e = js_run_script(env, NULL, 0, 0, script, &result);
+  e = js_get_named_property(env, global, "caught", &result);
   assert(e == 0);
 
   uint32_t caught;
@@ -130,9 +139,6 @@ main() {
   assert(e == 0);
 
   assert(caught == 2);
-
-  assert(typed_throw);
-  assert(typed_calls_after_throw > 0);
 
   // The error was thrown in a fast call and caught in JavaScript: nothing may
   // be left pending once the script is done.

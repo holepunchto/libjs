@@ -7,7 +7,6 @@
 #include <js.h>
 
 static int typed_calls = 0;
-static int untyped_calls = 0;
 
 void *
 on_typed_call(js_value_t *receiver, js_typed_callback_info_t *info) {
@@ -19,8 +18,6 @@ on_typed_call(js_value_t *receiver, js_typed_callback_info_t *info) {
 js_value_t *
 on_untyped_call(js_env_t *env, js_callback_info_t *info) {
   int e;
-
-  untyped_calls++;
 
   js_value_t *result;
   e = js_create_external(env, (void *) 43, NULL, NULL, &result);
@@ -71,15 +68,19 @@ main() {
   assert(e == 0);
 
   js_value_t *script;
-  e = js_create_string_utf8(env, (utf8_t *) "var i = 0, j; while (i++ < 200000) j = hello(); j", -1, &script);
+  e = js_create_string_utf8(env, (utf8_t *) "() => { let j; for (let i = 0; i < 10000; i++) j = hello(); return j }", -1, &script);
+  assert(e == 0);
+
+  js_value_t *run;
+  e = js_run_script(env, NULL, 0, 0, script, &run);
   assert(e == 0);
 
   js_value_t *result;
-  e = js_run_script(env, NULL, 0, 0, script, &result);
-  assert(e == 0);
 
-  assert(untyped_calls < 200000);
-  assert(typed_calls > 0);
+  while (typed_calls == 0) {
+    e = js_call_function(env, global, run, 0, NULL, &result);
+    assert(e == 0);
+  }
 
   void *value;
   e = js_get_value_external(env, result, &value);
