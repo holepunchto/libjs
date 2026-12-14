@@ -77,6 +77,7 @@ add_test_executables(
   create-env-multiple-isolated.c
   create-env-multiple-microtask.c
   create-env-multiple-nested.c
+  create-env-multiple-no-limit-after-memory-limit-no-jit.c
   create-external.c
   create-external-arraybuffer.c
   create-external-arraybuffer-backing-store-destroy-env.c

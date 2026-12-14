@@ -5168,6 +5168,13 @@ js_create_env(uv_loop_t *loop, js_platform_t *platform, const js_env_options_t *
 
   if (memory_limit > 0) {
     params.constraints.ConfigureDefaultsFromHeapSize(0, memory_limit);
+
+    // The code range is shared by every isolate in the process and is created
+    // by the first one that asks for it, so its size must not depend on the
+    // heap limit of a single isolate. In jitless mode, asking for one at all
+    // also moves the process-wide code cage away from where isolates without
+    // a code range expect it.
+    params.constraints.set_code_range_size_in_bytes(0);
   } else {
     auto constrained_memory = uv_get_constrained_memory();
     auto total_memory = uv_get_total_memory();
