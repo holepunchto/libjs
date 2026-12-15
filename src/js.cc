@@ -2035,6 +2035,7 @@ struct js_env_s {
   Global<Private> wrapper;
   Global<Private> delegate;
   Global<Private> tag;
+  Global<Private> continuation;
 
   Global<Value> exception;
 
@@ -2097,6 +2098,7 @@ struct js_env_s {
         wrapper(),
         delegate(),
         tag(),
+        continuation(),
         exception(),
         exception_held(false),
         modules(),
@@ -2184,6 +2186,7 @@ struct js_env_s {
     wrapper.Reset(isolate, Private::New(isolate));
     delegate.Reset(isolate, Private::New(isolate));
     tag.Reset(isolate, Private::New(isolate));
+    continuation.Reset(isolate, Private::New(isolate));
   }
 
   ~js_env_s() {
@@ -2207,6 +2210,7 @@ struct js_env_s {
         wrapper.Reset();
         delegate.Reset();
         tag.Reset();
+        continuation.Reset();
         exception.Reset();
         default_module_id.Reset();
 
@@ -4798,7 +4802,7 @@ namespace {
 
 // Context data slot layout, shared by `js_take_snapshot` (which `AddData`s in
 // this order) and `js_rebind_from_snapshot` (which reads it back). The metadata
-// array and the wrapper symbol occupy fixed slots; each serialized module record
+// array and the wrapper and continuation symbols occupy fixed slots; each serialized module record
 // follows in iteration order, so module `i` lands at `js_snapshot_data_modules
 // + i`. Each prepared script's `UnboundScript` follows the modules, so script
 // `j` lands at `js_snapshot_data_modules + module_count + j`; the consumer
@@ -4806,7 +4810,8 @@ namespace {
 enum {
   js_snapshot_data_metadata = 0,
   js_snapshot_data_wrapper = 1,
-  js_snapshot_data_modules = 2,
+  js_snapshot_data_continuation = 2,
+  js_snapshot_data_modules = 3,
 };
 
 // Isolate data slot layout, holding the host-defined options of each serialized
@@ -5010,12 +5015,15 @@ js_build_external_references(std::vector<intptr_t> &result, const js_external_re
 
 // Rebuilds native binding state after deserializing a snapshot, from the data
 // `js_take_snapshot` attaches: a `[function manifest, wrap manifest]` array at
-// index 0 and the wrapper `Private` symbol at index 1.
+// index 0, the wrapper `Private` symbol at index 1, and the continuation
+// `Private` symbol at index 2.
 //
 //   - function manifest: flat `[slot, cb-index]` pairs; rebuilds the function
 //     side table, with `data` from the rebind handlers.
 //   - wrapper symbol: adopted as `env->wrapper` so deserialized wrapped objects'
 //     private properties resolve.
+//   - continuation symbol: adopted as `env->continuation` so deserialized
+//     continuation snapshots resolve.
 //   - wrap manifest: flat `[object, slot, cb-index]` triples; rebuilds the
 //     finalizer side table and re-arms each finalizer (`cb-index` < 0 means no
 //     finalize callback).
@@ -5041,6 +5049,14 @@ js_rebind_from_snapshot(js_env_t *env, const js_rebind_handlers_t *handlers) {
   Local<Private> wrapper;
   if (context->GetDataFromSnapshotOnce<Private>(js_snapshot_data_wrapper).ToLocal(&wrapper)) {
     env->wrapper.Reset(isolate, wrapper);
+  }
+
+  // Adopt the serialized continuation symbol so continuation snapshots taken
+  // before the snapshot, such as those held by pending promise reactions, can
+  // still be read.
+  Local<Private> continuation;
+  if (context->GetDataFromSnapshotOnce<Private>(js_snapshot_data_continuation).ToLocal(&continuation)) {
+    env->continuation.Reset(isolate, continuation);
   }
 
   for (uint32_t i = 0; i + 1 < functions->Length(); i += 2) {
@@ -5345,8 +5361,9 @@ js_take_snapshot(js_env_t *env, const void **data, size_t *len, js_snapshot_t **
 
     // Snapshot metadata, built while the context is still entered and replayed by
     // `js_rebind_from_snapshot` on load: a 3-element array
-    // `[function manifest, wrap manifest, module ids]`, plus the wrapper symbol
-    // and each module record attached as their own data slots.
+    // `[function manifest, wrap manifest, module ids]`, plus the wrapper and
+    // continuation symbols and each module record attached as their own data
+    // slots.
 
     // Function manifest: `[slot, cb-index]` pairs, `cb-index` indexing the
     // combined external-reference array.
@@ -5445,9 +5462,10 @@ js_take_snapshot(js_env_t *env, const void **data, size_t *len, js_snapshot_t **
     metadata->Set(context, js_snapshot_metadata_module_ids, modules).Check();
     metadata->Set(context, js_snapshot_metadata_script_ids, scripts).Check();
 
-    // The wrapper symbol is a `Private`, not a `Value`, so it rides its own data
-    // slot rather than the metadata array.
+    // The wrapper and continuation symbols are `Private`s, not `Value`s, so they
+    // ride their own data slots rather than the metadata array.
     auto wrapper = env->wrapper.Get(isolate);
+    auto continuation = env->continuation.Get(isolate);
 
     context->Exit();
 
@@ -5460,6 +5478,9 @@ js_take_snapshot(js_env_t *env, const void **data, size_t *len, js_snapshot_t **
 
     auto wrapper_index = creator->AddData(context, wrapper);
     assert(wrapper_index == size_t(js_snapshot_data_wrapper));
+
+    auto continuation_index = creator->AddData(context, continuation);
+    assert(continuation_index == size_t(js_snapshot_data_continuation));
 
     for (size_t i = 0; i < module_records.size(); i++) {
       auto module_index = creator->AddData(context, module_records[i]);
@@ -5490,6 +5511,7 @@ js_take_snapshot(js_env_t *env, const void **data, size_t *len, js_snapshot_t **
   env->wrapper.Reset();
   env->delegate.Reset();
   env->tag.Reset();
+  env->continuation.Reset();
   env->exception.Reset();
   env->default_module_id.Reset();
   env->context.Reset();
@@ -9255,6 +9277,41 @@ js_get_continuation_snapshot(js_env_t *env, js_value_t **result) {
   return 0;
 }
 
+namespace {
+
+// Snapshots are objects with a null prototype that hold a flat array of
+// alternating keys and values under a private symbol. JavaScript can hold a
+// snapshot and pass it back, but can neither read nor change its entries, and
+// cannot make an object that passes for one.
+
+static inline Local<Object>
+js__create_continuation_snapshot(js_env_t *env, Local<Array> entries) {
+  auto isolate = env->isolate;
+
+  auto snapshot = Object::New(isolate, Null(isolate), nullptr, nullptr, 0);
+
+  auto set = snapshot->SetPrivate(env->current_context(), env->continuation.Get(isolate), entries);
+  assert(set.FromMaybe(false));
+
+  return snapshot;
+}
+
+static inline bool
+js__get_continuation_entries(js_env_t *env, Local<Value> snapshot, Local<Array> &result) {
+  if (!snapshot->IsObject()) return false;
+
+  Local<Value> entries;
+  if (!snapshot.As<Object>()->GetPrivate(env->current_context(), env->continuation.Get(env->isolate)).ToLocal(&entries)) return false;
+
+  if (!entries->IsArray()) return false;
+
+  result = entries.As<Array>();
+
+  return true;
+}
+
+} // namespace
+
 static inline js_continuation_scope_t *
 js__open_continuation_scope(js_env_t *env, Local<Value> snapshot) {
   auto scope = env->allocations->continuation_scopes.push(env->get_continuation_snapshot());
@@ -9270,7 +9327,24 @@ js_open_continuation_scope(js_env_t *env, js_value_t *snapshot, js_continuation_
 
   js_env_scope_t env_scope(env);
 
-  *result = js__open_continuation_scope(env, snapshot ? js_to_local(snapshot) : Local<Value>());
+  Local<Value> local;
+
+  if (snapshot) {
+    local = js_to_local(snapshot);
+
+    Local<Array> entries;
+
+    if (!local->IsUndefined() && !js__get_continuation_entries(env, local, entries)) {
+      if (!env->is_exception_pending()) {
+        int err = js_throw_type_error(env, NULL, "Value is not a continuation snapshot");
+        assert(err == 0);
+      }
+
+      return js__error(env);
+    }
+  }
+
+  *result = js__open_continuation_scope(env, local);
 
   return 0;
 }
@@ -9292,8 +9366,8 @@ js_close_continuation_scope(js_env_t *env, js_continuation_scope_t *scope) {
 
 namespace {
 
-// Snapshots are flat arrays of alternating keys and values. They are only read
-// with `Array::Iterate()` and built with `Array::New()`, as neither runs
+// Snapshot entries are only read with `Array::Iterate()` and built with
+// `Array::New()`, as neither runs
 // JavaScript and so both are safe while an exception is pending. Elements
 // passed to the iteration callback die with its handle scope, so those that
 // must outlive it are escaped or held in globals.
@@ -9347,11 +9421,10 @@ js__copy_continuation_variable(uint32_t i, Local<Value> element, void *data) {
 
 static inline void
 js__iterate_continuation_snapshot(js_env_t *env, Array::IterationCallback callback, void *data) {
-  auto snapshot = env->get_continuation_snapshot();
+  Local<Array> entries;
+  if (!js__get_continuation_entries(env, env->get_continuation_snapshot(), entries)) return;
 
-  if (!snapshot->IsArray()) return;
-
-  auto iterated = snapshot.As<Array>()->Iterate(env->current_context(), callback, data);
+  auto iterated = entries->Iterate(env->current_context(), callback, data);
   assert(iterated.IsJust());
 }
 
@@ -9415,7 +9488,9 @@ js_open_continuation_variable_scope(js_env_t *env, js_value_t *variable, js_valu
 
   Local<Value> snapshot;
 
-  if (!entries.empty()) snapshot = Array::New(env->isolate, entries.data(), entries.size());
+  if (!entries.empty()) {
+    snapshot = js__create_continuation_snapshot(env, Array::New(env->isolate, entries.data(), entries.size()));
+  }
 
   *result = js__open_continuation_scope(env, snapshot);
 
