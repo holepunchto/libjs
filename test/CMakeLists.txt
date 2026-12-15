@@ -46,6 +46,7 @@ add_test_executables(
   compile-function-invalid-argument-name.c
   compile-function-with-code-cache.c
   compile-function-with-code-cache-rejected.c
+  continuation-snapshot-opaque.c
   continuation-snapshot-pending-exception.c
   continuation-variable-pending-exception.c
   continuation-variable-promise-reaction.c
@@ -330,6 +331,7 @@ add_test_executables(
   many-large-allocs.c
   many-small-allocs.c
   open-continuation-scope.c
+  open-continuation-scope-forged.c
   open-continuation-variable-scope.c
   prepare-script.c
   prepare-script-id.c

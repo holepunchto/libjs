@@ -3008,8 +3008,10 @@ js_strict_equals(js_env_t *env, js_value_t *a, js_value_t *b, bool *result);
  * when a promise reaction is created and restore it while the reaction runs.
  * Other engines leave the snapshot as it is.
  *
- * The snapshot is owned by the engine and must not be inspected or changed,
- * and it never changes once taken. It can be kept alive with a reference and
+ * The snapshot is either `undefined`, for the empty snapshot, or an opaque
+ * value that never changes once taken. It is safe to hand to JavaScript, which
+ * can hold it and pass it back but can neither read nor change the variables it
+ * holds. It can be kept alive with a reference or stored in JavaScript, and
  * later restored with `js_open_continuation_scope()`, such as when native code
  * calls into JavaScript from an I/O callback.
  *
@@ -3022,7 +3024,9 @@ js_get_continuation_snapshot(js_env_t *env, js_value_t **result);
  * Open a continuation scope that makes a continuation snapshot the snapshot of
  * the current execution until the scope is closed. The snapshot must be one
  * returned by `js_get_continuation_snapshot()`, or `NULL` for the empty
- * snapshot.
+ * snapshot. Any other value is rejected with a `TypeError`, or with the pending
+ * exception if there is one, and no scope is opened. This makes it safe to pass
+ * a snapshot that has made a round trip through JavaScript.
  *
  * Continuation scopes form a stack and must be closed in the reverse order in
  * which they were opened, and before the handle scope that was innermost when
