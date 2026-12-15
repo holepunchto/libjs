@@ -4802,11 +4802,12 @@ namespace {
 
 // Context data slot layout, shared by `js_take_snapshot` (which `AddData`s in
 // this order) and `js_rebind_from_snapshot` (which reads it back). The metadata
-// array and the wrapper and continuation symbols occupy fixed slots; each serialized module record
-// follows in iteration order, so module `i` lands at `js_snapshot_data_modules
-// + i`. Each prepared script's `UnboundScript` follows the modules, so script
-// `j` lands at `js_snapshot_data_modules + module_count + j`; the consumer
-// recovers `module_count` from the length of the module id list.
+// array and the wrapper and continuation symbols occupy fixed slots; each
+// serialized module record follows in iteration order, so module `i` lands at
+// `js_snapshot_data_modules + i`. Each prepared script's `UnboundScript`
+// follows the modules, so script `j` lands at `js_snapshot_data_modules +
+// module_count + j`; the consumer recovers `module_count` from the length of
+// the module id list.
 enum {
   js_snapshot_data_metadata = 0,
   js_snapshot_data_wrapper = 1,
